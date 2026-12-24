@@ -8,7 +8,7 @@ A deterministic paper bot for the make.fun Solana 1H sprint. It ranks seven symb
 
 ## Trading rules
 
-- **Entry.** The 6-hour EMA must exceed the 18-hour EMA by more than 0.35%. The 12-hour return must exceed both 2% and twice the root mean square of the last 12 hourly returns. Missing hours carry the last close into history. Only fresh bars can trigger orders.
+- **Entry.** The 6-hour EMA must exceed the 18-hour EMA by more than 0.35%. The 12-hour return must exceed both 2% and twice the root mean square of the last 12 hourly returns. Eligible holdings get a 40 basis point bonus in the momentum ranking to reduce fee churn on close calls. Missing hours carry the last close into history. Only fresh bars can trigger orders.
 - **Start.** Warmup updates history only. With no leaders in scored hours 2–7 (zero-based), the bot selects up to four starters using the available return history and allocates 3% each. These expire at hour 8 unless promoted. Four buys and four exits can meet the trade minimum in quiet markets.
 - **Size.** Each leader targets 18% of equity. Six-hour simple RSI below 30 adds two percentage points only with positive momentum and trend. Above 1.5% hourly RMS volatility, size scales down inversely. The bot ignores changes below four percentage points on existing positions.
 - **Exit.** Established positions can stay in the top four until the EMAs cross down or momentum falls to −1% or worse. A 6% loss from fee-inclusive cost triggers a sale. A filled full exit starts a five-hour cooldown. At 18% portfolio drawdown the bot attempts to liquidate and stops buying for the replay.

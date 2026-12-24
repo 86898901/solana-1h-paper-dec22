@@ -83,6 +83,10 @@ export function strategy() {
           return established ? s.trend > 0 && s.momentum > -0.01
             : s.trend > 0.0035 && s.momentum > Math.max(0.02, 2 * s.vol)
         })
+        // Use relative momentum as a proxy for edge over the cost of switching.
+        const rotationScore = (s: typeof leaders[number]) =>
+          s.momentum + (state.positions.has(s.symbol) ? 0.004 : 0)
+        leaders.sort((a, b) => rotationScore(b) - rotationScore(a))
         for (const s of leaders.slice(0, 4)) targets.set(s.symbol, weight(s))
         if (!leaders.length && hour >= 2 && hour < 8) {
           if (!starters.length) starters = available.slice(0, 4).map(s => s.symbol)

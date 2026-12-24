@@ -100,3 +100,15 @@ test('end reduction uses scored hours and longer replays resume', () => {
   assert.deepEqual(step([186], [holding("A")]), [])
   assert.equal(step([187])[0].side, 'buy')
 })
+
+test('rotation ignores a 30 bps momentum lead but acts on 50 bps', () => {
+  function rotate(challenger) {
+    const step = replay(12)
+    for (let i = 0; i < 12; i++) step(Array(5).fill(1000))
+    const held = [...'ABCD'].map(symbol => holding(symbol, '1800000'))
+    const orders = step([1060, 1050, 1040, 1030, challenger], held, '2476000000')
+    return orders.map(o => [o.side, o.symbol])
+  }
+  assert.deepEqual(rotate(1033), [])
+  assert.deepEqual(rotate(1035), [['sell', 'D'], ['buy', 'E']])
+})
