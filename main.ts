@@ -34,12 +34,21 @@ const min = (a: bigint, b: bigint) => a < b ? a : b
 export function strategy() {
   const history = new Map<string, number[]>()
   const blockedUntil = new Map<string, number>()
+  let starters: string[] = []
   let peak = 0n
   let halted = false
 
   return {
     onBatch(state: BarsState, batch: Batch): OrderInput[] {
       const hour = batch.seq - state.warmupBars
+      // Keep the return horizon hourly even when a symbol skips a batch.
+      const present = new Set(batch.bars.map(b => b.symbol))
+      for (const [symbol, prices] of history) {
+        if (!present.has(symbol)) {
+          prices.push(prices[prices.length - 1])
+          if (prices.length > 72) prices.shift()
+        }
+      }
       const ranked = []
       for (const bar of batch.bars) {
         if (BigInt(bar.c) === 0n) continue
@@ -49,7 +58,7 @@ export function strategy() {
         history.set(bar.symbol, prices)
         ranked.push({ symbol: bar.symbol, ...signal(prices) })
       }
-      if (state.warmingUp) return []
+      if (state.warmingUp || hour === 71) return []
       if (state.equity > peak) peak = state.equity
       if (state.equity * 100n <= peak * 82n) halted = true
       for (const fill of batch.fills) {
@@ -57,19 +66,29 @@ export function strategy() {
           blockedUntil.set(fill.symbol, hour + 5)
       }
 
-      ranked.sort((a, b) => b.momentum - a.momentum || (a.symbol < b.symbol ? -1 : 1))
+      ranked.sort((a, b) => b.momentum - a.momentum || (a.symbol < b.symbol ? -1 : Number(a.symbol > b.symbol)))
       const { caps, fees } = state.hello
       const minimum = BigInt(fees.min_notional_quote_units)
       const orders: OrderInput[] = []
       const targets = new Map<string, bigint>()
       // The template specifies 72 scored hours. A longer replay can continue.
-      const closing = hour === 70 || hour === 71
+      const closing = hour === 70
       if (!halted && !closing) {
         const available = ranked.filter(s => hour >= (blockedUntil.get(s.symbol) ?? 0))
-        const leaders = available.filter(s => s.ready && s.trend > 0 && s.momentum > 0.005)
+        // Require a clear move to enter. Keep incumbents through minor pullbacks.
+        const leaders = available.filter(s => {
+          if (!s.ready) return false
+          const position = state.positions.get(s.symbol)
+          const established = position && position.cost > state.equity / 20n
+          return established ? s.trend > 0 && s.momentum > -0.01
+            : s.trend > 0.0035 && s.momentum > Math.max(0.02, 2 * s.vol)
+        })
         for (const s of leaders.slice(0, 4)) targets.set(s.symbol, weight(s))
         if (!leaders.length && hour >= 2 && hour < 8) {
-          for (const s of available.slice(0, 4)) targets.set(s.symbol, 300n)
+          if (!starters.length) starters = available.slice(0, 4).map(s => s.symbol)
+          for (const s of available) {
+            if (starters.includes(s.symbol)) targets.set(s.symbol, 300n)
+          }
         }
       }
 
